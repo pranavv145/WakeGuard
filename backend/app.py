@@ -25,6 +25,8 @@ from utils.preprocessing import decode_image, crop_region, prepare_tensor
 from utils.inference import InferenceEngine
 from utils.fusion import FusionEngine
 from utils.face_detection import FaceDetector
+from utils.arduino_bridge import ArduinoBridge
+import atexit
 
 import cv2
 
@@ -51,8 +53,8 @@ app = Flask(__name__)
 CORS(app)  # Allow cross-origin from Vite dev server
 
 # ── Create debug directory ───────────────────────────────────────
+os.makedirs(DEBUG_DIR, exist_ok=True)  # app.py writes latest_frame.jpg here every frame
 if DEBUG_ENABLED:
-    os.makedirs(DEBUG_DIR, exist_ok=True)
     print(f"[app] Debug mode ON — saving crops every {DEBUG_SAVE_EVERY_N} frames to {DEBUG_DIR}")
 
 # ── Load models at startup ───────────────────────────────────────
@@ -63,6 +65,8 @@ print("=" * 60)
 inference_engine = InferenceEngine(FACE_MODEL, EYE_MODEL)
 fusion_engine = FusionEngine()
 face_detector = FaceDetector()
+arduino = ArduinoBridge()
+atexit.register(arduino.close)
 
 # Global frame counter for debug saving
 _frame_counter = 0
@@ -217,6 +221,7 @@ def predict():
                 _debug_save(frame, None, None, None, _frame_counter,
                            detection, None, None)
 
+                arduino.send(fused)
                 return jsonify(fused)
 
             # ── 3. Crop face → face model ───────────────────────────
@@ -339,6 +344,7 @@ def predict():
             fused["detection_ms"] = round(detection_ms, 1)
             fused["total_pipeline_ms"] = round(total_pipeline_ms, 1)
 
+            arduino.send(fused)
             return jsonify(fused)
 
     except ValueError as e:
